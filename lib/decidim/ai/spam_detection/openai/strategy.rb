@@ -20,8 +20,8 @@ module Decidim
 
           def initialize(options = {})
             super
-            @endpoint = Rails.application.secrets.dig(:decidim, :ai, :endpoint) || options[:endpoint]
-            @secret = Rails.application.secrets.dig(:decidim, :ai, :secret) || options[:secret]
+            @endpoint = ENV.fetch("DECIDIM_AI_ENDPOINT", nil) || options[:endpoint]
+            @secret = ENV.fetch("DECIDIM_AI_SECRET", nil) || options[:secret]
             @options = options
           end
 
