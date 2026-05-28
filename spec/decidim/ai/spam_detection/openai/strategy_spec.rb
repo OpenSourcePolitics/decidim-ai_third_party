@@ -22,17 +22,33 @@ RSpec.describe Decidim::Ai::SpamDetection::Openai::Strategy do
   let(:content) { "Test contribution input." }
 
   before do
-    allow(Rails).to receive(:application).and_return(double(secrets: { decidim: { ai: { endpoint:, secret: } } }))
+    allow(ENV).to receive(:fetch).with("DECIDIM_AI_ENDPOINT", nil).and_return(nil)
+    allow(ENV).to receive(:fetch).with("DECIDIM_AI_SECRET", nil).and_return(nil)
+
     allow(Rails).to receive(:logger).and_return(double("Rails.logger", info: double(send: ""), error: nil))
     stub_request(:post, "https://example.com/api")
       .to_return(status: 200, body: "", headers: {})
   end
 
   describe "#initialize" do
-    it "initializes with options" do
-      expect(strategy.instance_variable_get(:@endpoint)).to eq(endpoint)
-      expect(strategy.instance_variable_get(:@secret)).to eq(secret)
-      expect(strategy.instance_variable_get(:@options)).to eq(options)
+    context "when ENV variables are set" do
+      before do
+        allow(ENV).to receive(:fetch).with("DECIDIM_AI_ENDPOINT", nil).and_return("https://env-endpoint.com")
+        allow(ENV).to receive(:fetch).with("DECIDIM_AI_SECRET", nil).and_return("env_secret")
+      end
+
+      it "prioritizes ENV variables over options" do
+        expect(strategy.instance_variable_get(:@endpoint)).to eq("https://env-endpoint.com")
+        expect(strategy.instance_variable_get(:@secret)).to eq("env_secret")
+      end
+    end
+
+    context "when ENV variables are not set" do
+      it "uses options as fallback" do
+        expect(strategy.instance_variable_get(:@endpoint)).to eq(endpoint)
+        expect(strategy.instance_variable_get(:@secret)).to eq(secret)
+        expect(strategy.instance_variable_get(:@options)).to eq(options)
+      end
     end
   end
 

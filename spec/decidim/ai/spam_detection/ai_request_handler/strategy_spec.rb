@@ -2,8 +2,6 @@
 
 require "spec_helper"
 
-class ErrorResponse; end
-
 RSpec.describe Decidim::Ai::SpamDetection::AiRequestHandler::Strategy do
   let(:strategy) { described_class.new(endpoint: "https://example.com/api", secret: "secret_token") }
   let(:content) { "Sample content to classify" }
@@ -15,7 +13,10 @@ RSpec.describe Decidim::Ai::SpamDetection::AiRequestHandler::Strategy do
   let(:response) { instance_double(Net::HTTPSuccess) }
 
   before do
-    allow(Rails).to receive(:application).and_return(double(secrets: { decidim: {} }))
+    allow(ENV).to receive(:fetch).with("DECIDIM_AI_ENDPOINT", nil).and_return(nil)
+    allow(ENV).to receive(:fetch).with("DECIDIM_AI_SECRET", nil).and_return(nil)
+    allow(ENV).to receive(:fetch).with("DECIDIM_AI_BASIC_AUTH", nil).and_return(nil)
+
     allow(Rails).to receive(:logger).and_return(double("Rails.logger", info: double(send: ""), error: nil))
     allow(strategy).to receive(:system_log)
     allow(Net::HTTP).to receive(:new).and_return(http)
@@ -24,6 +25,35 @@ RSpec.describe Decidim::Ai::SpamDetection::AiRequestHandler::Strategy do
     allow(request).to receive(:[]=)
     allow(request).to receive(:body=)
     allow(http).to receive(:request).and_return(response)
+  end
+
+  describe "#initialize" do
+    context "when ENV variables are set" do
+      before do
+        allow(ENV).to receive(:fetch).with("DECIDIM_AI_ENDPOINT", nil).and_return("https://env-endpoint.com")
+        allow(ENV).to receive(:fetch).with("DECIDIM_AI_SECRET", nil).and_return("env_secret")
+        allow(ENV).to receive(:fetch).with("DECIDIM_AI_BASIC_AUTH", nil).and_return("env_auth")
+      end
+
+      it "prioritizes ENV variables over options" do
+        strategy = described_class.new(
+          endpoint: "https://options-endpoint.com",
+          secret: "options_secret",
+          basic_auth: "options_auth"
+        )
+
+        expect(strategy.instance_variable_get(:@endpoint)).to eq("https://env-endpoint.com")
+        expect(strategy.instance_variable_get(:@secret)).to eq("env_secret")
+        expect(strategy.instance_variable_get(:@basic_auth)).to eq("env_auth")
+      end
+    end
+
+    context "when ENV variables are not set" do
+      it "uses options as fallback" do
+        expect(strategy.instance_variable_get(:@endpoint)).to eq("https://example.com/api")
+        expect(strategy.instance_variable_get(:@secret)).to eq("secret_token")
+      end
+    end
   end
 
   describe "#classify" do
@@ -48,8 +78,7 @@ RSpec.describe Decidim::Ai::SpamDetection::AiRequestHandler::Strategy do
 
       it "raises an InvalidOutputFormat error" do
         expect do
-          strategy.classify(content, organization_host,
-                            klass)
+          strategy.classify(content, organization_host, klass)
         end.to raise_error(Decidim::Ai::SpamDetection::Openai::Strategy::InvalidOutputFormat)
       end
     end
@@ -61,8 +90,7 @@ RSpec.describe Decidim::Ai::SpamDetection::AiRequestHandler::Strategy do
 
       it "raises a ThirdPartyError" do
         expect do
-          strategy.classify(content, organization_host,
-                            klass)
+          strategy.classify(content, organization_host, klass)
         end.to raise_error(Decidim::Ai::SpamDetection::Openai::Strategy::ThirdPartyError)
       end
     end
@@ -82,6 +110,7 @@ RSpec.describe Decidim::Ai::SpamDetection::AiRequestHandler::Strategy do
       before do
         allow(response).to receive(:body).and_return({ "spam" => "SPAM" }.to_json)
       end
+
       it "parses the response body" do
         expect(strategy.parse_http_response(response)).to eq({ "spam" => "SPAM" })
       end
@@ -103,6 +132,7 @@ RSpec.describe Decidim::Ai::SpamDetection::AiRequestHandler::Strategy do
       before do
         allow(response).to receive(:body).and_return("Timeout occurred")
       end
+
       it "raises a TimeoutError" do
         expect do
           strategy.parse_http_response(response)

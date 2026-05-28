@@ -11,9 +11,9 @@ module Decidim
         class Strategy < Decidim::Ai::SpamDetection::Openai::Strategy
           def initialize(options = {})
             super
-            @endpoint = Rails.application.secrets.dig(:decidim, :ai, :endpoint) || options[:endpoint]
-            @secret = Rails.application.secrets.dig(:decidim, :ai, :secret) || options[:secret]
-            @basic_auth = Rails.application.secrets.dig(:decidim, :ai, :basic_auth) || options[:basic_auth]
+            @endpoint = ENV.fetch("DECIDIM_AI_ENDPOINT", nil) || options[:endpoint]
+            @secret = ENV.fetch("DECIDIM_AI_SECRET", nil) || options[:secret]
+            @basic_auth = ENV.fetch("DECIDIM_AI_BASIC_AUTH", nil) || options[:basic_auth]
             @options = options
           end
 
